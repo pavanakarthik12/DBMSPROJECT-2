@@ -9,16 +9,18 @@ import { GateStatus } from '@/components/shared/GateStatus';
 import { ButtonLink } from '@/components/ui/Button';
 import { Avatar, Badge, StatusBadge } from '@/components/ui/Display';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { useNow } from '@/lib/hooks';
+import { useAction, useNow } from '@/lib/hooks';
 import { COMPLAINT_STATUS, dayKeyOf, LEAVE_STATUS, LEAVE_TYPE, MEAL_LABEL } from '@/lib/labels';
 import { complaintsFor, isOpen } from '@/lib/services/complaintService';
 import { mealNow } from '@/lib/services/foodService';
+import { isMealLocked, mealPlanFor, toggleMealOptOut } from '@/lib/services/mealService';
+import type { Database, MealKey } from '@/lib/types';
 import { leavesFor } from '@/lib/services/leaveService';
 import { visibleNotices } from '@/lib/services/noticeService';
 import { notificationsFor } from '@/lib/services/notificationService';
 import { outstanding, paymentsFor, paymentStatus } from '@/lib/services/paymentService';
 import { studentRoom } from '@/lib/services/studentService';
-import { addDays, formatClock, formatDate, formatINR, formatShortDate, relativeTime } from '@/lib/utils';
+import { addDays, formatClock, formatDate, formatINR, formatShortDate, relativeTime, toDateKey, todayKey } from '@/lib/utils';
 
 function greeting(d: Date | null) {
   if (!d) return 'Welcome';
@@ -123,6 +125,7 @@ export default function StudentDashboard() {
                   ))}
                 </ul>
                 {mealEntry.special && <p className="mt-3 text-xs font-semibold text-marigold-700">★ {mealEntry.special}</p>}
+                <NextMealPlan db={db} studentId={student.id} meal={meal.meal} tomorrow={meal.tomorrow} />
                 <Link href="/student/food?rate=1" className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-ink-600 hover:text-ink-900">
                   <Utensils className="h-3.5 w-3.5" /> Rate a meal
                 </Link>
@@ -243,6 +246,34 @@ export default function StudentDashboard() {
           )}
         </SectionCard>
       </div>
+    </div>
+  );
+}
+
+function NextMealPlan({ db, studentId, meal, tomorrow }: { db: Database; studentId: string; meal: MealKey; tomorrow: boolean }) {
+  const { run, pending } = useAction({ latency: 120 });
+  if (!db.allocations.some((a) => a.studentId === studentId && a.status === 'active')) return null;
+  const date = tomorrow ? toDateKey(addDays(new Date(), 1)) : todayKey();
+  const plan = mealPlanFor(db, studentId, date, meal);
+  const locked = isMealLocked(db.settings, date, meal);
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-paper-100 px-3 py-2 text-xs">
+      <span className="font-medium text-ink-700">
+        {plan.state === 'on_leave' ? `Skipped · you're on leave (${plan.leave?.code})` : plan.state === 'opted_out' ? 'You are skipping this meal' : 'Your plate is counted'}
+      </span>
+      {plan.state !== 'on_leave' &&
+        (locked ? (
+          <span className="text-ink-400">Changes closed</span>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(() => toggleMealOptOut(studentId, date, meal), (s) => (s === 'opted_out' ? `${MEAL_LABEL[meal]} skipped.` : `${MEAL_LABEL[meal]} restored.`))}
+            className="font-semibold text-brand-700 hover:text-brand-800"
+          >
+            {plan.state === 'opted_out' ? 'Undo skip' : 'Skip this meal'}
+          </button>
+        ))}
     </div>
   );
 }

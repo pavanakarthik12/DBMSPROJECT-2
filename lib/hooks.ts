@@ -9,7 +9,7 @@ import { errorMessage, ServiceError } from './services/core';
  * friendly error handling. Field-level errors are returned so forms can
  * highlight the offending input.
  */
-export function useAction() {
+export function useAction({ latency = 280 }: { latency?: number } = {}) {
   const [pending, setPending] = useState(false);
   const [fieldError, setFieldError] = useState<{ field?: string; message: string } | null>(null);
   const mounted = useRef(true);
@@ -24,7 +24,7 @@ export function useAction() {
     setPending(true);
     setFieldError(null);
     // A short, realistic latency so loading states are visible in demo mode.
-    await new Promise((r) => setTimeout(r, 280));
+    await new Promise((r) => setTimeout(r, latency));
     try {
       const result = fn();
       if (success) toast.success(typeof success === 'function' ? success(result) : success);
@@ -38,7 +38,7 @@ export function useAction() {
     } finally {
       if (mounted.current) setPending(false);
     }
-  }, []);
+  }, [latency]);
 
   const errorFor = useCallback((field: string) => (fieldError?.field === field ? fieldError.message : undefined), [fieldError]);
 

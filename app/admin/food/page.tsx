@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Pencil } from 'lucide-react';
+import { MessHeadcount } from '@/components/admin/MessHeadcount';
 import { ModuleGuard } from '@/components/portal/ModuleGuard';
 import { SectionCard } from '@/components/shared/Bits';
 import { Button } from '@/components/ui/Button';
@@ -13,10 +14,11 @@ import { FilterSelect, StarRating, TextArea, TextInput } from '@/components/ui/F
 import { Modal } from '@/components/ui/Overlay';
 import { useAction } from '@/lib/hooks';
 import { DAY_LABEL, dayKeyOf, DAYS, FOOD_PREF, MEAL_LABEL, MEALS } from '@/lib/labels';
-import { feedbackStats, updateMealTimings, updateMenu } from '@/lib/services/foodService';
+import { feedbackStats, mealNow, updateMealTimings, updateMenu } from '@/lib/services/foodService';
+import { headcount, mealSavings } from '@/lib/services/mealService';
 import { useDb } from '@/lib/store/store';
 import type { DayKey, FoodPreference, MealKey, Settings } from '@/lib/types';
-import { formatClock, formatDate, groupCount } from '@/lib/utils';
+import { addDays, formatClock, formatDate, formatINR, groupCount, toDateKey, todayKey } from '@/lib/utils';
 
 export default function AdminFoodPage() {
   return (
@@ -28,7 +30,7 @@ export default function AdminFoodPage() {
 
 function Food() {
   const db = useDb();
-  const [tab, setTab] = useState<'menu' | 'feedback' | 'timings'>('menu');
+  const [tab, setTab] = useState<'headcount' | 'menu' | 'feedback' | 'timings'>('headcount');
   const [day, setDay] = useState<DayKey>('mon');
   const [edit, setEdit] = useState<{ meal: MealKey; items: string; special: string } | null>(null);
   const [timings, setTimings] = useState<Settings['mealTimings']>(db.settings.mealTimings);
@@ -39,6 +41,9 @@ function Food() {
   useEffect(() => setTimings(db.settings.mealTimings), [db.settings.mealTimings]);
 
   const fb = useMemo(() => feedbackStats(db.feedback), [db.feedback]);
+  const savings = useMemo(() => mealSavings(db), [db]);
+  const nextMeal = mealNow(db.settings);
+  const nextHc = headcount(db, nextMeal.tomorrow ? toDateKey(addDays(new Date(), 1)) : todayKey(), nextMeal.meal);
   const comments = db.feedback.filter((f) => (mealFilter === 'all' || f.meal === mealFilter) && f.comment);
   const pg = usePagination(comments, 10, mealFilter);
   const prefs = groupCount(db.students.filter((s) => s.status === 'active'), (s) => s.foodPreference);
@@ -54,10 +59,11 @@ function Food() {
   return (
     <>
       <PageHeader title="Food & mess" description="Plan the weekly menu, set meal timings and read what students think." />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Overall rating" value={`${fb.all.overall.toFixed(2)}`} hint={`${fb.all.count} ratings`} tone="success" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+        <Stat label={`Plates · ${MEAL_LABEL[nextHc.meal].toLowerCase()}${nextMeal?.tomorrow ? ' tomorrow' : ''}`} value={nextHc.expected} hint={`${nextHc.optedOut + nextHc.onLeave} skipping`} tone="brand" />
+        <Stat label="Food saved · 30 days" value={formatINR(savings.rupees)} hint={`${savings.plates} plates · ~${savings.kg} kg`} tone="success" />
+        <Stat label="Overall rating" value={`${fb.all.overall.toFixed(2)}`} hint={`${fb.all.count} ratings`} />
         <Stat label="Taste" value={fb.all.taste.toFixed(2)} />
-        <Stat label="Quality" value={fb.all.quality.toFixed(2)} />
         <Stat label="Quantity" value={fb.all.quantity.toFixed(2)} />
         <Stat label="Hygiene" value={fb.all.hygiene.toFixed(2)} tone={fb.all.hygiene < 3.5 ? 'warning' : 'ink'} />
       </div>
@@ -68,12 +74,15 @@ function Food() {
             value={tab}
             onChange={setTab}
             tabs={[
+              { value: 'headcount', label: 'Headcount' },
               { value: 'menu', label: 'Weekly menu' },
               { value: 'feedback', label: 'Feedback', count: db.feedback.length },
               { value: 'timings', label: 'Meal timings' },
             ]}
           />
         </div>
+
+        {tab === 'headcount' && <MessHeadcount db={db} />}
 
         {tab === 'menu' && (
           <div className="p-5">
@@ -191,7 +200,7 @@ function Food() {
 
       <SectionCard title="Lowest-rated recent meals" className="mt-6">
         {(() => {
-          const low = db.feedback.filter((f) => f.overall <= 2).slice(0, 5);
+          const low = db.feedback.filter((f) => f.overall <= 2).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
           return low.length ? (
             <ul className="divide-y divide-paper-100">
               {low.map((f) => (

@@ -1,14 +1,15 @@
 import { DAY_LABEL, dayKeyOf, MEAL_LABEL, MEALS } from '../labels';
 import { commit } from '../store/store';
 import type { DayKey, Database, FoodFeedback, MealKey, Settings } from '../types';
-import { avg, nowISO, todayKey, uid } from '../utils';
+import { avg, nowISO, toDateKey, todayKey, uid } from '../utils';
 import { findOrThrow, logActivity, notify, ServiceError } from './core';
+import { mealPlanFor } from './mealService';
 
 export function menuFor(db: Database, day: DayKey) {
   return db.menu[day];
 }
 
-function minutes(hhmm: string) {
+export function minutes(hhmm: string) {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
 }
@@ -39,9 +40,11 @@ export function updateMenu(day: DayKey, meal: MealKey, items: string[], special?
 
 export function updateMealTimings(timings: Settings['mealTimings']) {
   return commit((db) => {
-    for (const meal of MEALS) {
+    for (const [i, meal] of MEALS.entries()) {
       const t = timings[meal];
       if (!t.start || !t.end || t.end <= t.start) throw new ServiceError(`${MEAL_LABEL[meal]} end time must be after its start time.`);
+      const prev = MEALS[i - 1];
+      if (prev && t.start < timings[prev].end) throw new ServiceError(`${MEAL_LABEL[meal]} must start after ${MEAL_LABEL[prev].toLowerCase()} ends.`);
     }
     db.settings.mealTimings = timings;
     logActivity(db, 'Meal timings updated', 'Settings', null, MEALS.map((m) => `${MEAL_LABEL[m]} ${timings[m].start}–${timings[m].end}`).join(', '));
@@ -54,7 +57,17 @@ export function submitFeedback(input: Omit<FoodFeedback, 'id' | 'createdAt'>) {
     for (const k of ['taste', 'quality', 'quantity', 'hygiene', 'overall'] as const) {
       if (!input[k] || input[k] < 1 || input[k] > 5) throw new ServiceError('Rate every aspect from 1 to 5 stars.', k);
     }
+    if (!input.date) throw new ServiceError('Choose the date of the meal.', 'date');
     if (input.date > todayKey()) throw new ServiceError('You can only rate meals that have been served.', 'date');
+    if (input.date === todayKey() && new Date().getHours() * 60 + new Date().getMinutes() < minutes(db.settings.mealTimings[input.meal].start)) {
+      throw new ServiceError(`Today's ${MEAL_LABEL[input.meal].toLowerCase()} hasn't been served yet.`, 'meal');
+    }
+    const earliest = new Date();
+    earliest.setDate(earliest.getDate() - 7);
+    if (input.date < toDateKey(earliest)) throw new ServiceError('Meals can be rated for up to 7 days.', 'date');
+    if (input.comment.length > 500) throw new ServiceError('Keep comments under 500 characters.', 'comment');
+    const plan = mealPlanFor(db, input.studentId, input.date, input.meal);
+    if (plan.state !== 'eating') throw new ServiceError(plan.state === 'on_leave' ? 'You were on leave for this meal.' : 'You skipped this meal, so it can’t be rated.', 'meal');
     const dup = db.feedback.find((f) => f.studentId === input.studentId && f.date === input.date && f.meal === input.meal);
     if (dup) throw new ServiceError(`You already rated ${MEAL_LABEL[input.meal].toLowerCase()} for this day.`, 'meal');
     const fb: FoodFeedback = { ...input, comment: input.comment.trim(), id: uid('fb'), createdAt: nowISO() };

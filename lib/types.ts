@@ -261,6 +261,8 @@ export interface Notice {
   status: NoticeStatus;
   createdBy: string;
   createdAt: string;
+  /** True once the audience has been notified (scheduled notices are announced when their publish date arrives). */
+  announced?: boolean;
 }
 
 export type NotificationKind =
@@ -380,10 +382,23 @@ export interface Settings {
   academicYear: string;
   semester: string;
   mealTimings: Record<MealKey, { start: string; end: string }>;
+  /** Meal opt-out: minutes before a meal starts after which it can no longer be skipped. */
+  mealOptOutCutoffMinutes: number;
+  /** Estimated cost of one plate, used for the food-saved figure. */
+  plateCost: number;
   gate: GateTimings;
   complaintCategories: ComplaintCategory[];
   leaveTypes: LeaveType[];
   foodPreferences: FoodPreference[];
+}
+
+/** A student telling the mess they will skip one meal (meals on approved leave are skipped automatically). */
+export interface MealOptOut {
+  id: string;
+  studentId: string;
+  date: string;
+  meal: MealKey;
+  createdAt: string;
 }
 
 export interface Database {
@@ -402,6 +417,7 @@ export interface Database {
   leaves: LeaveRequest[];
   menu: WeeklyMenu;
   feedback: FoodFeedback[];
+  mealOptOuts: MealOptOut[];
   notices: Notice[];
   notifications: AppNotification[];
   payments: Payment[];

@@ -1,4 +1,4 @@
-import { commit } from '../store/store';
+import { commit, getDb } from '../store/store';
 import type { Database, Notice, Session } from '../types';
 import { nowISO, todayKey, uid } from '../utils';
 import { assertDateOrder, currentActor, findOrThrow, logActivity, notify, required, ServiceError } from './core';
@@ -30,10 +30,33 @@ function validate(input: NoticeInput) {
   required(input.body, 'Description', 'body');
   required(input.publishDate, 'Publish date', 'publishDate');
   if (input.expiryDate) assertDateOrder(input.publishDate, input.expiryDate, 'Expiry date');
+  if (input.status === 'published' && input.expiryDate && input.expiryDate < todayKey()) {
+    throw new ServiceError('The expiry date has already passed. Choose a later expiry date to publish.', 'expiryDate');
+  }
+}
+
+/**
+ * Scheduled notices: announce any published notice whose publish date has arrived
+ * but whose audience hasn't been told yet. Runs whenever a portal opens.
+ */
+export function deliverDueNotices() {
+  const db = getDb();
+  if (!db.notices.some((n) => !n.announced && isLive(n))) return 0;
+  return commit((draft) => {
+    let count = 0;
+    for (const n of draft.notices) {
+      if (!n.announced && isLive(n)) {
+        announce(draft, n);
+        count++;
+      }
+    }
+    return count;
+  });
 }
 
 function announce(db: Database, notice: Notice) {
-  if (!isLive(notice)) return;
+  if (!isLive(notice) || notice.announced) return;
+  notice.announced = true;
   if (notice.audience === 'staff') {
     notify(db, 'staff', 'notice', `New notice: ${notice.title}`, notice.body.slice(0, 120), '/admin/notices');
     return;
@@ -48,13 +71,12 @@ export function saveNotice(input: NoticeInput & { id?: string }) {
     const actor = currentActor();
     if (input.id) {
       const n = findOrThrow(db.notices, input.id, 'Notice');
-      const wasLive = isLive(n);
       Object.assign(n, { ...input, title: input.title.trim(), body: input.body.trim() });
       logActivity(db, 'Notice updated', 'Notice', n.id, n.title);
-      if (!wasLive) announce(db, n);
+      announce(db, n);
       return n;
     }
-    const n: Notice = { ...input, id: uid('nt'), title: input.title.trim(), body: input.body.trim(), createdBy: actor.name, createdAt: nowISO() };
+    const n: Notice = { ...input, id: uid('nt'), title: input.title.trim(), body: input.body.trim(), createdBy: actor.name, createdAt: nowISO(), announced: false };
     db.notices.unshift(n);
     logActivity(db, n.status === 'published' ? 'Notice published' : 'Notice drafted', 'Notice', n.id, n.title);
     announce(db, n);
@@ -65,12 +87,13 @@ export function saveNotice(input: NoticeInput & { id?: string }) {
 export function setNoticeStatus(id: string, status: Notice['status']) {
   return commit((db) => {
     const n = findOrThrow(db.notices, id, 'Notice');
-    if (n.status === status) throw new ServiceError(`Notice is already ${status}.`);
-    const wasLive = isLive(n);
+    const scheduled = n.status === 'published' && n.publishDate > todayKey();
+    if (n.status === status && !(status === 'published' && scheduled)) throw new ServiceError(`Notice is already ${status}.`);
+    if (status === 'published' && n.expiryDate && n.expiryDate < todayKey()) throw new ServiceError('This notice has expired. Edit it and choose a new expiry date to publish it again.');
     n.status = status;
     if (status === 'published' && n.publishDate > todayKey()) n.publishDate = todayKey();
     logActivity(db, status === 'published' ? 'Notice published' : status === 'archived' ? 'Notice archived' : 'Notice unpublished', 'Notice', id, n.title);
-    if (!wasLive) announce(db, n);
+    announce(db, n);
     return n;
   });
 }

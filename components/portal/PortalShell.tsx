@@ -13,7 +13,8 @@ import { homeFor } from '@/lib/auth/permissions';
 import { ROLE_LABEL } from '@/lib/labels';
 import { IS_DEMO } from '@/lib/repositories';
 import { resetDemoData } from '@/lib/services/settingsService';
-import { useHydrated, useSession } from '@/lib/store/store';
+import { deliverDueNotices } from '@/lib/services/noticeService';
+import { useDb, useHydrated, useSession } from '@/lib/store/store';
 import { cn } from '@/lib/utils';
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
@@ -161,18 +162,33 @@ export function DemoBadge() {
 /** Guards a portal area: waits for hydration, redirects anonymous users, enforces role. */
 export function useAreaGuard(area: 'student' | 'admin') {
   const session = useSession();
+  const db = useDb();
   const hydrated = useHydrated();
   const router = useRouter();
   const pathname = usePathname();
-  const allowed = !!session && (area === 'student' ? session.role === 'student' : session.role !== 'student');
+  // The session must still match a live account: a deactivated student, or an account
+  // removed by a demo reset, is signed out instead of seeing empty screens.
+  const user = session ? db.users.find((u) => u.id === session.userId) : undefined;
+  const valid = !!user && user.active && (user.role !== 'student' || db.students.some((s) => s.id === user.studentId));
+  const allowed = !!session && valid && (area === 'student' ? session.role === 'student' : session.role !== 'student');
   useEffect(() => {
     if (!hydrated) return;
+    if (session && !valid) {
+      signOut();
+      toast.error('Your account is no longer active. Please sign in again.');
+      router.replace('/login');
+      return;
+    }
     if (!session) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     else if (!allowed) {
       toast.error(area === 'admin' ? 'The admin portal is for hostel staff only.' : 'The student portal is for residents only.');
       router.replace(homeFor(session.role));
     }
-  }, [hydrated, session, allowed, router, pathname, area]);
+  }, [hydrated, session, valid, allowed, router, pathname, area]);
+  // Announce scheduled notices whose publish date has arrived.
+  useEffect(() => {
+    if (hydrated && allowed) deliverDueNotices();
+  }, [hydrated, allowed]);
   return { ready: hydrated && allowed, session };
 }
 

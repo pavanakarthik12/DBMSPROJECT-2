@@ -10,6 +10,7 @@ import { TableWrap } from '@/components/ui/Data';
 import { PageHeader, Stat } from '@/components/ui/Display';
 import { COMPLAINT_CATEGORY, COMPLAINT_STATUS, LEAVE_STATUS, LEAVE_TYPE, MAINTENANCE_STATUS, MEAL_LABEL, MEALS, PAYMENT_TYPE } from '@/lib/labels';
 import { feedbackStats } from '@/lib/services/foodService';
+import { mealSavings } from '@/lib/services/mealService';
 import { isOpen } from '@/lib/services/complaintService';
 import { paidAmount, paymentTotals } from '@/lib/services/paymentService';
 import { activeAllocations, capacityStats, roomOccupancy, roomStatus } from '@/lib/services/roomService';
@@ -53,6 +54,7 @@ function Reports() {
 
   // Food
   const fb = feedbackStats(db.feedback);
+  const saved = mealSavings(db);
 
   // Payments
   const pay = paymentTotals(db.payments);
@@ -178,7 +180,13 @@ function Reports() {
         </SectionCard>
       </div>
 
-      <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wider text-brand-700">Food feedback</h2>
+      <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wider text-brand-700">Food & mess</h2>
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Plates not cooked · 30 days" value={saved.plates} hint={`${saved.fromOptOuts} from opt-outs`} tone="success" />
+        <Stat label="Food saved" value={`~${saved.kg} kg`} />
+        <Stat label="Cost saved" value={formatINR(saved.rupees)} hint={`at ${formatINR(db.settings.plateCost)} a plate`} />
+        <Stat label="Food ratings" value={fb.all.count} hint={`${fb.all.overall.toFixed(2)}★ overall`} />
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionCard title="Average by aspect">
           <div className="p-5">

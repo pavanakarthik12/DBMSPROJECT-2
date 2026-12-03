@@ -31,7 +31,10 @@ function validate(db: Database, input: LeaveInput, editingId?: string) {
   if (!input.type) throw new ServiceError('Choose a leave type.', 'type');
   required(input.startDate, 'Start date', 'startDate');
   required(input.endDate, 'End date', 'endDate');
-  if (input.startDate < todayKey() && !editingId) throw new ServiceError('Start date cannot be in the past.', 'startDate');
+  const original = editingId ? db.leaves.find((l) => l.id === editingId) : undefined;
+  // A new request (or a changed start date) can't begin in the past.
+  if (input.startDate < todayKey() && (!original || original.startDate !== input.startDate)) throw new ServiceError('Start date cannot be in the past.', 'startDate');
+  if (input.endDate < todayKey()) throw new ServiceError('These dates have already passed.', 'endDate');
   assertDateOrder(input.startDate, input.endDate);
   if (input.startDate === input.endDate && input.returnTime && input.departureTime && input.returnTime <= input.departureTime) {
     throw new ServiceError('Return time must be after departure time for a same-day leave.', 'returnTime');
@@ -95,6 +98,7 @@ export function reviewLeave(id: string, decision: 'approved' | 'rejected' | 'cla
     const leave = findOrThrow(db.leaves, id, 'Leave request');
     if (!['pending', 'clarification'].includes(leave.status)) throw new ServiceError(`This request is already ${leave.status}.`);
     if (decision !== 'approved' && !note.trim()) throw new ServiceError(decision === 'rejected' ? 'Give a reason for rejecting.' : 'Say what needs clarifying.', 'note');
+    if (decision !== 'rejected' && leave.endDate < todayKey()) throw new ServiceError('This leave period has already ended. Reject it so the student can see it was not used.', 'note');
     const actor = currentActor();
     leave.status = decision;
     leave.reviewNote = note.trim() || 'Approved. Sign the movement register at the gate.';

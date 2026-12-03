@@ -71,6 +71,8 @@ export function capacityStats(db: Database, filter?: (room: Room) => boolean) {
   let totalBeds = 0;
   let occupied = 0;
   let usableBeds = 0;
+  let available = 0;
+  let occupiedOutOfService = 0;
   const statusCounts: Record<RoomStatus, number> = { available: 0, partial: 0, full: 0, maintenance: 0, reserved: 0, inactive: 0 };
   const rooms = filter ? db.rooms.filter(filter) : db.rooms;
   for (const room of rooms) {
@@ -79,9 +81,14 @@ export function capacityStats(db: Database, filter?: (room: Room) => boolean) {
     statusCounts[status]++;
     totalBeds += o.capacity;
     occupied += o.occupied;
-    if (!room.statusOverride) usableBeds += o.capacity;
+    if (!room.statusOverride) {
+      usableBeds += o.capacity;
+      available += o.available;
+    } else {
+      // e.g. students already living in a room later marked "reserved"
+      occupiedOutOfService += o.occupied;
+    }
   }
-  const available = Math.max(0, usableBeds - occupied);
   return {
     rooms: rooms.length,
     totalBeds,
@@ -89,7 +96,7 @@ export function capacityStats(db: Database, filter?: (room: Room) => boolean) {
     occupied,
     available,
     blockedBeds: totalBeds - usableBeds,
-    percent: pct(occupied, usableBeds),
+    percent: pct(occupied, usableBeds + occupiedOutOfService),
     statusCounts,
   };
 }
@@ -113,6 +120,17 @@ function validateRoom(db: Database, input: RoomInput, editingId?: string) {
   if (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 8) throw new ServiceError('Capacity must be between 1 and 8 beds.', 'capacity');
   const dup = db.rooms.find((r) => r.number.toLowerCase() === input.number.trim().toLowerCase() && r.id !== editingId);
   if (dup) throw new ServiceError(`Room ${dup.number} already exists.`, 'number');
+  const block = db.blocks.find((b) => b.id === input.blockId);
+  const floor = db.floors.find((f) => f.id === input.floorId);
+  if (!block || block.hostelId !== input.hostelId) throw new ServiceError('That block does not belong to the chosen hostel.', 'blockId');
+  if (!floor || floor.blockId !== input.blockId) throw new ServiceError('That floor does not belong to the chosen block.', 'floorId');
+  if (editingId) {
+    const current = db.rooms.find((r) => r.id === editingId);
+    const occupied = db.allocations.some((a) => a.roomId === editingId && a.status === 'active');
+    if (current && occupied && current.hostelId !== input.hostelId) {
+      throw new ServiceError('Students live in this room. Transfer them before moving it to another hostel.', 'hostelId');
+    }
+  }
 }
 
 export function createRoom(input: RoomInput) {

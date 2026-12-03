@@ -1,5 +1,5 @@
 import type { Settings } from '../types';
-import { addDays, toDateKey } from '../utils';
+import { addDays, nextOccurrence, toDateKey } from '../utils';
 
 export function buildSettings(today: Date): Settings {
   return {
@@ -17,6 +17,8 @@ export function buildSettings(today: Date): Settings {
       snacks: { start: '16:30', end: '17:30' },
       dinner: { start: '19:30', end: '21:00' },
     },
+    mealOptOutCutoffMinutes: 120,
+    plateCost: 55,
     gate: {
       weekdayOpen: '06:00',
       weekdayClose: '21:30',
@@ -25,7 +27,7 @@ export function buildSettings(today: Date): Settings {
       holidayNote: 'On declared holidays the gate follows weekend timings. Students staying back must sign the holiday register by 8:00 PM.',
       special: [
         { id: 'gs_1', date: toDateKey(addDays(today, 9)), label: 'College annual day', close: '23:00' },
-        { id: 'gs_2', date: toDateKey(addDays(today, 24)), label: 'Christmas eve', close: '22:30' },
+        { id: 'gs_2', date: toDateKey(nextOccurrence(12, 24, today)), label: 'Christmas eve', close: '22:30' },
       ],
     },
     complaintCategories: ['electrical', 'plumbing', 'cleaning', 'food', 'internet', 'room', 'furniture', 'laundry', 'security', 'other'],

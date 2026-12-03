@@ -1,4 +1,4 @@
-import { formatINR, sum, todayKey, uid } from '../utils';
+import { formatDate, formatINR, sum, todayKey, uid } from '../utils';
 import { commit } from '../store/store';
 import type { Database, Payment, PaymentStatus, PaymentTransaction, PaymentType } from '../types';
 import { currentActor, findOrThrow, logActivity, notifyStudent, required, ServiceError } from './core';
@@ -64,12 +64,24 @@ export function createFee(input: { studentId: string | 'all_allocated'; type: Pa
   return commit((db) => {
     const title = required(input.title, 'Title', 'title');
     if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ServiceError('Enter an amount greater than zero.', 'amount');
+    if (input.amount > 500_000) throw new ServiceError('That amount looks too large for a single fee. Check the figure.', 'amount');
     required(input.dueDate, 'Due date', 'dueDate');
-    const targets = input.studentId === 'all_allocated' ? [...activeAllocations(db).byStudent.keys()] : [findOrThrow(db.students, input.studentId, 'Student').id];
-    if (!targets.length) throw new ServiceError('No students to bill.');
+    let targets: string[];
+    if (input.studentId === 'all_allocated') {
+      targets = [...activeAllocations(db).byStudent.keys()];
+    } else {
+      const student = findOrThrow(db.students, input.studentId, 'Student');
+      if (student.status !== 'active') throw new ServiceError(`${student.name} is inactive. Reactivate the student before raising a fee.`, 'studentId');
+      targets = [student.id];
+    }
+    // Don't bill the same fee twice.
+    const already = new Set(db.payments.filter((p) => p.title.toLowerCase() === title.toLowerCase()).map((p) => p.studentId));
+    if (targets.length === 1 && already.has(targets[0])) throw new ServiceError(`A fee called "${title}" already exists for this student.`, 'title');
+    targets = targets.filter((id) => !already.has(id));
+    if (!targets.length) throw new ServiceError('Every allocated student already has this fee.');
     for (const studentId of targets) {
       db.payments.push({ id: uid('pay'), studentId, type: input.type, title, amount: Math.round(input.amount), dueDate: input.dueDate, transactions: [] });
-      notifyStudent(db, studentId, 'payment', 'New fee raised', `${title}: ${formatINR(input.amount)} due by ${input.dueDate}.`, '/student/payments');
+      notifyStudent(db, studentId, 'payment', 'New fee raised', `${title}: ${formatINR(Math.round(input.amount))} due by ${formatDate(input.dueDate)}.`, '/student/payments');
     }
     logActivity(db, 'Fee raised', 'Payment', null, `${title} · ${formatINR(input.amount)} · ${targets.length} student(s)`);
     return targets.length;

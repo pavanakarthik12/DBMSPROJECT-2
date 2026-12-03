@@ -35,6 +35,7 @@ function validateTarget(db: Database, studentId: string, bedId: string) {
   const status = roomStatus(db, room, index);
   if (status === 'maintenance') throw new ServiceError(`${room.number} is under maintenance and cannot receive new allocations.`, 'bedId');
   if (status === 'inactive') throw new ServiceError(`${room.number} is inactive.`, 'bedId');
+  if (status === 'reserved') throw new ServiceError(`${room.number} is reserved. Release the reservation in Rooms first.`, 'bedId');
   if (status === 'full') throw new ServiceError(`${room.number} is already full.`, 'bedId');
   const occupant = index.byBed.get(bedId);
   if (occupant) {

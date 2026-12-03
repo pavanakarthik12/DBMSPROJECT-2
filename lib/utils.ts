@@ -148,3 +148,12 @@ export function groupCount<T>(items: T[], key: (item: T) => string) {
   }
   return out;
 }
+
+/** The next calendar occurrence of month/day on or after `from` (month is 1–12). */
+export function nextOccurrence(month: number, dayOfMonth: number, from = new Date()) {
+  const start = new Date(from);
+  start.setHours(0, 0, 0, 0);
+  const d = new Date(start.getFullYear(), month - 1, dayOfMonth);
+  if (d < start) d.setFullYear(d.getFullYear() + 1);
+  return d;
+}

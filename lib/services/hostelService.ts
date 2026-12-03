@@ -26,6 +26,9 @@ export function saveHostel(input: Omit<Hostel, 'id'> & { id?: string }) {
     if (db.hostels.some((h) => h.code === code && h.id !== input.id)) throw new ServiceError(`Code ${code} is already used.`, 'code');
     if (input.id) {
       const h = findOrThrow(db.hostels, input.id, 'Hostel');
+      if (h.type !== input.type && db.allocations.some((a) => a.status === 'active' && db.rooms.find((r) => r.id === a.roomId)?.hostelId === h.id)) {
+        throw new ServiceError(`Students live in ${h.name}. It cannot change between boys and girls while occupied.`, 'type');
+      }
       Object.assign(h, { ...input, code });
       logActivity(db, 'Hostel updated', 'Hostel', h.id, h.name);
       return h;
@@ -46,6 +49,9 @@ export function saveBlock(input: { id?: string; hostelId: string; name: string; 
     if (db.blocks.some((b) => b.code === code && b.id !== input.id)) throw new ServiceError(`Block code ${code} is already used.`, 'code');
     if (input.id) {
       const b = findOrThrow(db.blocks, input.id, 'Block');
+      if (b.hostelId !== input.hostelId && db.rooms.some((r) => r.blockId === b.id)) {
+        throw new ServiceError(`${b.name} has rooms. Move or remove them before assigning the block to another hostel.`, 'hostelId');
+      }
       Object.assign(b, { ...input, code });
       logActivity(db, 'Block updated', 'Block', b.id, b.name);
       return b;

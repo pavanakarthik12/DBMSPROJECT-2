@@ -1,6 +1,6 @@
 import { commit, resetDatabase } from '../store/store';
 import type { GateTimings, Settings } from '../types';
-import { uid } from '../utils';
+import { todayKey, uid } from '../utils';
 import { isEmail, logActivity, required, ServiceError } from './core';
 
 export function updateGeneralSettings(input: Pick<Settings, 'collegeName' | 'hostelName' | 'address' | 'supportEmail' | 'supportPhone' | 'emergencyPhone' | 'academicYear' | 'semester'>) {
@@ -29,6 +29,8 @@ export function addSpecialTiming(input: { date: string; label: string; close: st
     required(input.date, 'Date', 'date');
     required(input.label, 'Occasion', 'label');
     required(input.close, 'Closing time', 'close');
+    if (input.date < todayKey()) throw new ServiceError('Pick today or a future date.', 'date');
+    if (db.settings.gate.special.some((s) => s.date === input.date)) throw new ServiceError('There is already a special timing on that date. Remove it first.', 'date');
     db.settings.gate.special.push({ id: uid('gs'), ...input, label: input.label.trim() });
     db.settings.gate.special.sort((a, b) => a.date.localeCompare(b.date));
     logActivity(db, 'Special gate timing added', 'Settings', null, `${input.label} · closes ${input.close}`);

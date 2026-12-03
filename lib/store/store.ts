@@ -26,11 +26,21 @@ function emit() {
   for (const l of listeners) l();
 }
 
+/** Stored data written by an older build may be missing collections or settings; it is rebuilt rather than crashing a screen. */
+function isComplete(stored: Database, fresh: Database) {
+  const has = (obj: object, keys: string[]) => keys.every((k) => k in obj && (obj as Record<string, unknown>)[k] !== undefined);
+  return has(stored, Object.keys(fresh)) && has(stored.settings ?? {}, Object.keys(fresh.settings));
+}
+
 function ensureDb(): Database {
   if (db) return db;
   const stored = dataRepository.load();
-  if (stored) {
+  const fresh = stored ? buildSeed() : null;
+  if (stored && fresh && isComplete(stored, fresh)) {
     db = stored;
+  } else if (fresh) {
+    db = fresh;
+    dataRepository.save(db);
   } else {
     db = buildSeed();
     dataRepository.save(db);

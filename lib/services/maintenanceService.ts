@@ -1,8 +1,22 @@
 import { MAINTENANCE_STATUS } from '../labels';
 import { commit } from '../store/store';
-import type { MaintenanceStatus, MaintenanceTask, Priority } from '../types';
+import type { Database, MaintenanceStatus, MaintenanceTask, Priority } from '../types';
 import { nowISO, uid } from '../utils';
-import { findOrThrow, logActivity, notifyStaff, required, ServiceError } from './core';
+import { currentActor, findOrThrow, logActivity, notifyStaff, notifyStudent, required, ServiceError } from './core';
+
+/** Finishing a task raised from a complaint resolves that complaint, so the student can confirm the fix. */
+function resolveLinkedComplaint(db: Database, task: MaintenanceTask) {
+  if (!task.complaintId) return;
+  const c = db.complaints.find((x) => x.id === task.complaintId);
+  if (!c || !['submitted', 'reviewed', 'assigned', 'in_progress', 'reopened'].includes(c.status)) return;
+  const now = nowISO();
+  c.status = 'resolved';
+  c.updatedAt = now;
+  if (!c.assignedStaffId) c.assignedStaffId = task.assignedStaffId;
+  c.timeline.push({ status: 'resolved', at: now, by: currentActor().name, note: `Maintenance task ${task.code} completed.` });
+  logActivity(db, 'Complaint updated', 'Complaint', c.id, `${c.code} → Resolved (via ${task.code})`);
+  notifyStudent(db, c.studentId, 'complaint', 'Complaint resolved', `${c.code} has been resolved. Please confirm or reopen it.`, '/student/complaints');
+}
 
 export interface MaintenanceInput {
   title: string;
@@ -32,6 +46,7 @@ export function saveTask(input: MaintenanceInput & { id?: string }) {
       const t = findOrThrow(db.maintenance, input.id, 'Task');
       const prev = t.status;
       Object.assign(t, input, { completedAt: input.status === 'completed' ? t.completedAt ?? nowISO() : null });
+      if (prev !== 'completed' && t.status === 'completed') resolveLinkedComplaint(db, t);
       logActivity(db, prev !== t.status ? 'Maintenance status changed' : 'Maintenance updated', 'Maintenance', t.id, `${t.code} · ${t.title}${prev !== t.status ? ` → ${MAINTENANCE_STATUS[t.status].label}` : ''}`);
       return t;
     }
@@ -55,7 +70,10 @@ export function setTaskStatus(id: string, status: MaintenanceStatus) {
   return commit((db) => {
     const t = findOrThrow(db.maintenance, id, 'Task');
     if (status !== 'pending' && status !== 'completed' && !t.assignedStaffId) throw new ServiceError('Assign a staff member first.');
+    if (t.status === status) throw new ServiceError(`${t.code} is already ${MAINTENANCE_STATUS[status].label.toLowerCase()}.`);
+    const prev = t.status;
     t.status = status;
+    if (prev !== 'completed' && status === 'completed') resolveLinkedComplaint(db, t);
     t.completedAt = status === 'completed' ? nowISO() : null;
     logActivity(db, status === 'completed' ? 'Maintenance completed' : 'Maintenance status changed', 'Maintenance', id, `${t.code} → ${MAINTENANCE_STATUS[status].label}`);
     return t;

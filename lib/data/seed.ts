@@ -6,6 +6,7 @@
  * current. "Reset demo data" simply calls buildSeed() again.
  */
 import type {
+  MealOptOut,
   ActivityEntry,
   Allocation,
   AppNotification,
@@ -31,7 +32,7 @@ import type {
   TimelineEvent,
   User,
 } from '../types';
-import { addDays, toDateKey } from '../utils';
+import { addDays, nextOccurrence, toDateKey } from '../utils';
 import { buildCampus, buildStaff, HOSTELS } from './campus';
 import { DEFAULT_MENU } from './menu';
 import {
@@ -48,7 +49,13 @@ import {
 import { createRandom } from './random';
 import { buildSettings } from './settings';
 
-export const DB_VERSION = 3;
+export const DB_VERSION = 5;
+
+const OTHER_FEES = [
+  { title: 'Laundry service — Semester', amount: 1800 },
+  { title: 'Replacement room key', amount: 250 },
+  { title: 'Damaged chair recovery', amount: 900 },
+];
 
 const BLOOD: BloodGroup[] = ['O+', 'B+', 'A+', 'AB+', 'O-', 'B-', 'A-', 'AB-'];
 
@@ -80,10 +87,12 @@ export function buildSeed(): Database {
   today.setHours(0, 0, 0, 0);
 
   const day = (offset: number) => toDateKey(addDays(today, offset));
+  // Timestamps never land in the future: "today, 6 PM" seeded at 9 AM becomes "a few minutes ago".
+  const latest = Date.now() - 5 * 60_000;
   const at = (offset: number, hour = 10, minute = 0) => {
     const d = addDays(today, offset);
     d.setHours(hour, minute, 0, 0);
-    return d.toISOString();
+    return new Date(Math.min(d.getTime(), latest)).toISOString();
   };
 
   const settings = buildSettings(today);
@@ -409,7 +418,14 @@ export function buildSeed(): Database {
       });
     }
     if (status === 'reopened') {
-      events.push({ status: 'reopened', at: at(0, 8, 40), by: studentName, note: 'The problem started again the next day.' });
+      events.push({ status: 'reopened', at: at(Math.min(0, createdOffset + idx + 1), 8, 40), by: studentName, note: 'The problem started again the next day.' });
+    }
+    // Keep events in order and in the past: walk backwards, each at least 25 minutes before the next.
+    let cap = latest;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const t = Math.min(new Date(events[i].at).getTime(), cap);
+      events[i].at = new Date(t).toISOString();
+      cap = t - 25 * 60_000;
     }
     return events;
   };
@@ -474,6 +490,15 @@ export function buildSeed(): Database {
     emergency: ['Grandfather hospitalised', 'Family emergency at home'],
     other: ['Attending inter-college hackathon at IIIT Hyderabad', 'NSS camp participation'],
   };
+  /** The warden reviews a request the next morning, or within the hour if it came in today. */
+  const reviewedAfter = (createdAt: string) => {
+    const created = new Date(createdAt).getTime();
+    const nextMorning = new Date(created);
+    nextMorning.setDate(nextMorning.getDate() + 1);
+    nextMorning.setHours(11, 20, 0, 0);
+    const t = nextMorning.getTime() <= latest ? nextMorning.getTime() : Math.min(created + 40 * 60_000, latest);
+    return new Date(Math.max(t, created + 60_000)).toISOString();
+  };
   const pushLeave = (studentId: string, type: LeaveType, startOffset: number, length: number, status: LeaveStatus, createdOffset: number) => {
     const s = students.find((st) => st.id === studentId)!;
     const reviewed = status !== 'pending' && status !== 'cancelled';
@@ -500,7 +525,7 @@ export function buildSeed(): Database {
               ? 'Please attach a letter from your parent confirming the travel.'
               : null,
       reviewedBy: reviewed ? 'Dr. K. Srinivas Rao' : null,
-      reviewedAt: reviewed ? at(Math.min(0, createdOffset + 1), 11, 20) : null,
+      reviewedAt: reviewed ? reviewedAfter(at(createdOffset, 18, 5)) : null,
       createdAt: at(createdOffset, 18, 5),
     });
   };
@@ -538,17 +563,29 @@ export function buildSeed(): Database {
     'Loved the double ka meetha.',
     'Rice was slightly undercooked.',
   ];
+  const sankranti = nextOccurrence(1, 14, today);
+  const sankrantiNotice = toDateKey(addDays(sankranti, -10));
+  const sankrantiEnd = toDateKey(addDays(sankranti, 3));
+  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  const mealStarted = (meal: MealKey) => {
+    const [h, m] = settings.mealTimings[meal].start.split(':').map(Number);
+    return h * 60 + m <= nowMinutes;
+  };
+
   const feedback: FoodFeedback[] = [];
   for (let i = 0; i < 96; i++) {
     const s = rnd.pick(allocatedStudents);
-    const offset = -rnd.int(0, 20);
+    let offset = -rnd.int(0, 20);
+    const meal = rnd.pick(meals);
+    // only meals that have actually been served can be rated
+    if (offset === 0 && !mealStarted(meal)) offset = -1;
     const base = rnd.weighted<number>([[5, 3], [4, 6], [3, 3], [2, 1]]);
     const jitter = () => Math.max(1, Math.min(5, base + rnd.int(-1, 1)));
     feedback.push({
       id: `fb_${i + 1}`,
       studentId: s.id,
       date: day(offset),
-      meal: rnd.pick(meals),
+      meal,
       taste: jitter(),
       quality: jitter(),
       quantity: jitter(),
@@ -652,11 +689,23 @@ export function buildSeed(): Database {
       body: 'Draft: hostel will remain open during Sankranti holidays. Students staying back must register with the warden office.',
       priority: 'normal',
       audience: 'students',
-      publishDate: day(20),
-      expiryDate: day(45),
+      publishDate: sankrantiNotice,
+      expiryDate: sankrantiEnd,
       status: 'draft',
       createdBy: 'Dr. K. Srinivas Rao',
       createdAt: at(-1, 10, 0),
+    },
+    {
+      id: 'nt_11',
+      title: 'Pest control in Block B — keep rooms open',
+      body: 'Pest control will be carried out in Block B rooms. Please keep cupboards closed and leave rooms unlocked between 10 AM and 1 PM. Students in other blocks are not affected.',
+      priority: 'important',
+      audience: 'boys',
+      publishDate: day(2),
+      expiryDate: day(4),
+      status: 'published',
+      createdBy: 'Venkatesh Naidu',
+      createdAt: at(0, 9, 30),
     },
     {
       id: 'nt_9',
@@ -716,8 +765,7 @@ export function buildSeed(): Database {
         id: `pay_${payments.length + 1}`,
         studentId: s.id,
         type: 'other',
-        title: isRaj ? 'Laundry service — Semester' : rnd.pick(['Laundry service — Semester', 'Replacement room key', 'Damaged chair recovery']),
-        amount: isRaj ? 1800 : rnd.pick([1800, 250, 900]),
+        ...(isRaj ? OTHER_FEES[0] : rnd.pick(OTHER_FEES)),
         dueDate: day(isRaj ? 5 : rnd.int(-10, 20)),
         transactions: [],
       });
@@ -830,6 +878,40 @@ export function buildSeed(): Database {
   log('System', 'system', 'Demo data seeded', 'System', null, 'Initial demo dataset created', -1, 8);
   activity.sort((a, b) => b.at.localeCompare(a.at));
 
+  // Live and expired notices were announced when published; scheduled ones wait for their date.
+  for (const n of notices) n.announced = n.status !== 'draft' && n.publishDate <= day(0);
+
+  // ───────────── Meal opt-outs (students telling the mess they'll skip a meal) ─────────────
+  const mealOptOuts: MealOptOut[] = [];
+  const optKeys = new Set<string>();
+  const addOptOut = (studentId: string, offset: number, meal: MealKey) => {
+    const key = `${studentId}|${day(offset)}|${meal}`;
+    if (optKeys.has(key)) return;
+    optKeys.add(key);
+    mealOptOuts.push({ id: `mo_${mealOptOuts.length + 1}`, studentId, date: day(offset), meal, createdAt: at(Math.min(0, offset - 1), 20, mealOptOuts.length % 60) });
+  };
+  for (let offset = -21; offset <= 5; offset++) {
+    const weekday = addDays(today, offset).getDay();
+    // Weekends see more skipped breakfasts and dinners out; weekdays a steady trickle.
+    const count = weekday === 0 || weekday === 6 ? rnd.int(14, 22) : rnd.int(5, 11);
+    for (let i = 0; i < count; i++) {
+      const meal = rnd.weighted<MealKey>([['breakfast', 5], ['lunch', 2], ['snacks', 3], ['dinner', 3]]);
+      addOptOut(rnd.pick(allocatedStudents).id, offset, meal);
+    }
+  }
+  addOptOut(raj.id, 1, 'breakfast');
+  addOptOut(raj.id, -3, 'dinner');
+  addOptOut(raj.id, -6, 'breakfast');
+  mealOptOuts.sort((a, b) => a.date.localeCompare(b.date));
+  // Nobody rates a meal they skipped or ate while away on leave.
+  const awayFor = (studentId: string, date: string, meal: MealKey) => {
+    const at = `${date}T${settings.mealTimings[meal].start}`;
+    return leaves.some((l) => l.studentId === studentId && l.status === 'approved' && `${l.startDate}T${l.departureTime}` <= at && at < `${l.endDate}T${l.returnTime}`);
+  };
+  const ratedMeals = feedback.filter((f) => !optKeys.has(`${f.studentId}|${f.date}|${f.meal}`) && !awayFor(f.studentId, f.date, f.meal));
+  feedback.length = 0;
+  feedback.push(...ratedMeals);
+
   return {
     version: DB_VERSION,
     seededAt: new Date().toISOString(),
@@ -846,6 +928,7 @@ export function buildSeed(): Database {
     leaves,
     menu: JSON.parse(JSON.stringify(DEFAULT_MENU)),
     feedback,
+    mealOptOuts,
     notices,
     notifications,
     payments,

@@ -98,6 +98,16 @@ export function updateComplaintStatus(id: string, status: ComplaintStatus, opts:
       });
     }
     c.updatedAt = now;
+    if (status === 'resolved' || status === 'confirmed') {
+      // Close any maintenance task raised for this complaint.
+      for (const t of db.maintenance) {
+        if (t.complaintId === c.id && t.status !== 'completed') {
+          t.status = 'completed';
+          t.completedAt = now;
+          logActivity(db, 'Maintenance completed', 'Maintenance', t.id, `${t.code} closed with ${c.code}`);
+        }
+      }
+    }
     logActivity(db, 'Complaint updated', 'Complaint', c.id, `${c.code} → ${COMPLAINT_STATUS[status].label}${staffName && status === 'assigned' ? ` (${staffName})` : ''}`);
     const message =
       status === 'resolved'

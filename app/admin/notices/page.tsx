@@ -109,7 +109,7 @@ function Notices() {
                       <button type="button" aria-label="Edit" title="Edit" onClick={() => { const { id, title, body, priority, audience, publishDate, expiryDate, status } = n; setEditing({ id, title, body, priority, audience, publishDate, expiryDate, status }); }} className="rounded p-1.5 text-ink-400 hover:bg-paper-100 hover:text-ink-800">
                         <Pencil className="h-4 w-4" />
                       </button>
-                      {n.status !== 'published' && (
+                      {(n.status !== 'published' || n.publishDate > t) && (
                         <button type="button" aria-label="Publish" title="Publish now" onClick={() => act.run(() => setNoticeStatus(n.id, 'published'), 'Notice published.')} className="rounded p-1.5 text-ink-400 hover:bg-paper-100 hover:text-emerald-700">
                           <Send className="h-4 w-4" />
                         </button>

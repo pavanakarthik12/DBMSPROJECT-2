@@ -36,8 +36,16 @@ function validate(db: Database, input: StudentInput, editingId?: string) {
   required(input.guardian?.name, 'Guardian name', 'guardian.name');
   required(input.guardian?.phone, 'Guardian phone', 'guardian.phone');
   if (input.year < 1 || input.year > 4) throw new ServiceError('Year must be between 1 and 4.', 'year');
+  if (!DEPARTMENTS.some((d) => d.code === input.deptCode)) throw new ServiceError('Choose a department.', 'deptCode');
+  const thisYear = new Date().getFullYear();
+  if (!Number.isInteger(input.admissionYear) || input.admissionYear < thisYear - 6 || input.admissionYear > thisYear) {
+    throw new ServiceError(`Admission year must be between ${thisYear - 6} and ${thisYear}.`, 'admissionYear');
+  }
+  if (!isPhone(input.guardian.phone)) throw new ServiceError('Enter a valid 10-digit guardian phone number.', 'guardian.phone');
   const email = input.email.trim().toLowerCase();
   if (db.students.some((s) => s.email.toLowerCase() === email && s.id !== editingId)) throw new ServiceError('Another student already uses this email.', 'email');
+  // Logins are by email, so it must not clash with a staff account either.
+  if (db.users.some((u) => u.email.toLowerCase() === email && u.studentId !== editingId)) throw new ServiceError('This email is already used by another account.', 'email');
   if (db.students.some((s) => s.rollNumber.toLowerCase() === input.rollNumber.trim().toLowerCase() && s.id !== editingId)) {
     throw new ServiceError('Another student already has this roll number.', 'rollNumber');
   }
@@ -79,6 +87,9 @@ export function updateStudent(studentId: string, input: Partial<StudentInput>, o
     const student = findOrThrow(db.students, studentId, 'Student');
     const merged = { ...student, ...input, guardian: { ...student.guardian, ...(input.guardian ?? {}) }, emergencyContact: { ...student.emergencyContact, ...(input.emergencyContact ?? {}) } };
     validate(db, merged, studentId);
+    if (merged.gender !== student.gender && activeAllocationOf(db, studentId)) {
+      throw new ServiceError(`${student.name} has a room in a ${student.gender === 'female' ? "girls'" : "boys'"} hostel. Vacate the room before changing gender.`, 'gender');
+    }
     const dept = DEPARTMENTS.find((d) => d.code === merged.deptCode);
     Object.assign(student, merged, { department: dept?.name ?? merged.department, email: merged.email.trim().toLowerCase() });
     const user = db.users.find((u) => u.studentId === studentId);

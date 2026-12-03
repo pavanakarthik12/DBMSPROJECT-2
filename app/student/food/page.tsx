@@ -5,6 +5,7 @@ import { Star } from 'lucide-react';
 import { ThaliArt } from '@/components/art/Scenes';
 import { useCurrentStudent } from '@/components/portal/useCurrent';
 import { SectionCard } from '@/components/shared/Bits';
+import { MealPlanner } from '@/components/shared/MealPlanner';
 import { WeeklyMenu } from '@/components/shared/WeeklyMenu';
 import { Button } from '@/components/ui/Button';
 import { Badge, PageHeader } from '@/components/ui/Display';
@@ -15,7 +16,7 @@ import { useAction, useNow, useQueryParam } from '@/lib/hooks';
 import { FOOD_PREF, MEAL_LABEL, MEALS } from '@/lib/labels';
 import { mealNow, submitFeedback } from '@/lib/services/foodService';
 import type { MealKey } from '@/lib/types';
-import { formatDate, todayKey } from '@/lib/utils';
+import { formatClock, formatDate, todayKey } from '@/lib/utils';
 
 const ASPECTS = ['taste', 'quality', 'quantity', 'hygiene', 'overall'] as const;
 type Aspect = (typeof ASPECTS)[number];
@@ -36,6 +37,7 @@ export default function StudentFoodPage() {
   if (!student) return null;
   const meal = now ? mealNow(db.settings, now) : null;
   const mine = db.feedback.filter((f) => f.studentId === student.id);
+  const studentRoomExists = db.allocations.some((a) => a.studentId === student.id && a.status === 'active');
 
   function openForm() {
     const n = new Date();
@@ -66,6 +68,15 @@ export default function StudentFoodPage() {
           </Button>
         }
       />
+      <SectionCard title="My meal plan · next 7 days" className="mb-6">
+        <div className="p-5">
+          {studentRoomExists ? (
+            <MealPlanner db={db} studentId={student.id} />
+          ) : (
+            <EmptyState compact art="bowl" title="Meal planning starts after room allocation" description="Once the warden allocates your room you can skip meals here ahead of time." />
+          )}
+        </div>
+      </SectionCard>
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <section className="card p-5">
           <WeeklyMenu highlightMeal={meal && !meal.tomorrow ? meal.meal : undefined} />
@@ -79,7 +90,7 @@ export default function StudentFoodPage() {
                 <li key={m} className="flex justify-between py-2">
                   <span className="text-ink-600">{MEAL_LABEL[m]}</span>
                   <span className="tabular-nums font-medium">
-                    {db.settings.mealTimings[m].start} – {db.settings.mealTimings[m].end}
+                    {formatClock(db.settings.mealTimings[m].start)} – {formatClock(db.settings.mealTimings[m].end)}
                   </span>
                 </li>
               ))}
