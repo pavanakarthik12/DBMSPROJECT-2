@@ -3,13 +3,82 @@
 @tailwind utilities;
 
 @layer base {
-  * {
-    @apply border-gray-200;
+  :root {
+    color-scheme: light;
   }
-  
+
+  * {
+    @apply border-paper-200;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
-    @apply bg-gray-50 text-gray-900;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    @apply bg-paper text-ink-900 antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-ink-900 tracking-tight;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-600 ring-offset-2 ring-offset-paper;
+  }
+
+  ::selection {
+    @apply bg-brand-100 text-ink-900;
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .eyebrow {
+    @apply text-2xs font-semibold uppercase tracking-[0.14em] text-brand-700;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-ink-700;
+  }
+
+  .input {
+    @apply block w-full rounded-md border border-paper-300 bg-white px-3 py-2 text-sm text-ink-900 placeholder:text-ink-300 transition-colors hover:border-ink-300 focus:border-ink-800 focus:outline-none focus:ring-2 focus:ring-ink-800/10 disabled:cursor-not-allowed disabled:bg-paper-100 disabled:text-ink-400;
+  }
+
+  .input-error {
+    @apply border-brand-500 focus:border-brand-600 focus:ring-brand-600/15;
+  }
+
+  .card {
+    @apply min-w-0 rounded-lg border border-paper-200 bg-white shadow-card;
+  }
+
+  .table-base {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .table-base thead th {
+    @apply whitespace-nowrap border-b border-paper-200 bg-paper-100/60 px-4 py-2.5 text-2xs font-semibold uppercase tracking-wider text-ink-500;
+  }
+
+  .table-base tbody td {
+    @apply border-b border-paper-100 px-4 py-3 align-middle text-ink-800;
+  }
+
+  .table-base tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .table-base tbody tr {
+    @apply transition-colors hover:bg-paper/70;
   }
 }
 
@@ -17,43 +86,29 @@
   .text-balance {
     text-wrap: balance;
   }
-  
-  /* VJIT Brand Patterns */
-  .vjit-diagonal-stripes {
-    background-image: repeating-linear-gradient(
-      45deg,
-      transparent,
-      transparent 10px,
-      rgba(220, 20, 60, 0.05) 10px,
-      rgba(220, 20, 60, 0.05) 20px
-    );
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
   }
-  
-  .vjit-dots {
-    background-image: radial-gradient(circle, rgba(28, 41, 81, 0.1) 1px, transparent 1px);
-    background-size: 15px 15px;
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-track {
-  @apply bg-gray-100;
-}
-
-::-webkit-scrollbar-thumb {
-  @apply bg-gray-300 rounded-lg;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-gray-400;
-}
-
-/* Smooth transitions */
-* {
-  @apply transition-colors duration-150;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

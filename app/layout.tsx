@@ -1,25 +1,32 @@
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
-import './globals.css';
+import type { Metadata, Viewport } from 'next';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import { Toaster } from 'sonner';
+import './globals.css';
 
-const inter = Inter({ subsets: ['latin'] });
+const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'VJIT Hostel - Vidya Jyothi Institute of Technology',
-  description: 'A smarter way to manage campus living at Vidya Jyothi Institute of Technology',
+  title: {
+    default: 'VJIT Hostel — Vidya Jyothi Institute of Technology',
+    template: '%s · VJIT Hostel',
+  },
+  description: 'One place for hostel life, services and management at Vidya Jyothi Institute of Technology — rooms, mess, complaints, leave, notices and payments.',
+  applicationName: 'VJIT Hostel',
+  icons: { icon: '/assets/vjit/favicon.png', apple: '/assets/vjit/favicon.png' },
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = {
+  themeColor: '#1C2951',
+  width: 'device-width',
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
+    <html lang="en-IN" className={sans.variable}>
+      <body className="font-sans">
         {children}
-        <Toaster position="top-right" richColors />
+        <Toaster position="top-center" closeButton toastOptions={{ classNames: { toast: 'font-sans text-sm' } }} />
       </body>
     </html>
   );
