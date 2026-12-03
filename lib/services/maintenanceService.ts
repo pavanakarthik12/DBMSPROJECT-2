@@ -50,6 +50,10 @@ export function saveTask(input: MaintenanceInput & { id?: string }) {
       logActivity(db, prev !== t.status ? 'Maintenance status changed' : 'Maintenance updated', 'Maintenance', t.id, `${t.code} · ${t.title}${prev !== t.status ? ` → ${MAINTENANCE_STATUS[t.status].label}` : ''}`);
       return t;
     }
+    if (input.complaintId) {
+      const open = db.maintenance.find((m) => m.complaintId === input.complaintId && m.status !== 'completed');
+      if (open) throw new ServiceError(`${open.code} is already open for this complaint.`);
+    }
     const seq = db.maintenance.reduce((m, x) => Math.max(m, Number(x.code.replace(/\D/g, '')) || 0), 600) + 1;
     const t: MaintenanceTask = {
       id: uid('mt'),

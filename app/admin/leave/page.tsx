@@ -71,7 +71,7 @@ function Leave() {
         <Stat label="Pending review" value={db.leaves.filter((l) => l.status === 'pending').length} tone="warning" />
         <Stat label="Away today" value={away.length} hint="On approved leave" />
         <Stat label="Leaving in 7 days" value={db.leaves.filter((l) => l.status === 'approved' && l.startDate > t && daysBetween(t, l.startDate) <= 7).length} />
-        <Stat label="Approved this term" value={db.leaves.filter((l) => l.status === 'approved').length} tone="success" />
+        <Stat label="Approved requests" value={db.leaves.filter((l) => l.status === 'approved').length} tone="success" />
       </div>
       <section className="card mt-6">
         <div className="px-4">

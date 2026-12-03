@@ -26,6 +26,11 @@ export function availableBeds(db: Database, opts: { studentId?: string; hostelId
   });
 }
 
+function validateDate(date: string, notBefore?: string, label = 'The date') {
+  if (date > todayKey()) throw new ServiceError(`${label} cannot be in the future.`, 'date');
+  if (notBefore && date < notBefore) throw new ServiceError(`${label} cannot be before the current allocation started (${notBefore}).`, 'date');
+}
+
 function validateTarget(db: Database, studentId: string, bedId: string) {
   const student = findOrThrow(db.students, studentId, 'Student');
   if (student.status !== 'active') throw new ServiceError(`${student.name} is inactive and cannot be allocated a room.`);
@@ -57,6 +62,8 @@ export function allocateRoom(input: { studentId: string; bedId: string; startDat
     const { student, bed, room } = validateTarget(db, input.studentId, input.bedId);
     const actor = currentActor();
     const date = input.startDate || todayKey();
+    const lastEnd = db.allocations.filter((a) => a.studentId === student.id && a.endDate).map((a) => a.endDate!).sort().pop();
+    validateDate(date, lastEnd, 'Allocation date');
     db.allocations.push({ id: uid('alc'), studentId: student.id, roomId: room.id, bedId: bed.id, startDate: date, endDate: null, status: 'active', allocatedBy: actor.name });
     db.roomHistory.push({
       id: uid('rh'),
@@ -87,6 +94,7 @@ export function transferRoom(input: { studentId: string; bedId: string; reason: 
     const fromBed = db.beds.find((b) => b.id === current.bedId);
     const actor = currentActor();
     const date = input.date || todayKey();
+    validateDate(date, current.startDate, 'Transfer date');
     current.status = 'transferred';
     current.endDate = date;
     db.allocations.push({ id: uid('alc'), studentId: student.id, roomId: room.id, bedId: bed.id, startDate: date, endDate: null, status: 'active', allocatedBy: actor.name });
@@ -124,6 +132,7 @@ export function vacateRoom(input: { studentId: string; reason: string; date?: st
     const room = db.rooms.find((r) => r.id === current.roomId);
     const actor = currentActor();
     const date = input.date || todayKey();
+    validateDate(date, current.startDate, 'Vacating date');
     current.status = 'vacated';
     current.endDate = date;
     db.roomHistory.push({

@@ -172,7 +172,7 @@ export function AllocationDialog({
           )}
           {mode !== 'allocate' || student ? (
             <>
-              <TextInput label={mode === 'vacate' ? 'Vacate date' : 'Effective date'} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <TextInput label={mode === 'vacate' ? 'Vacate date' : 'Effective date'} type="date" max={todayKey()} min={current?.startDate} value={date} onChange={(e) => setDate(e.target.value)} error={action.errorFor('date')} />
               <TextArea label="Reason" required={mode !== 'allocate'} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} error={action.errorFor('reason')} placeholder={mode === 'transfer' ? 'e.g. Requested by student — closer to study group' : mode === 'vacate' ? 'e.g. Course completed / withdrew' : ''} />
             </>
           ) : null}

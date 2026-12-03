@@ -49,6 +49,9 @@ export function createComplaint(input: {
     if (title.length < 5) throw new ServiceError('Title should be at least 5 characters.', 'title');
     if (description.length < 10) throw new ServiceError('Please describe the issue in a little more detail.', 'description');
     if (!input.category) throw new ServiceError('Choose a category.', 'category');
+    if (input.attachmentName && !/\.(jpe?g|png|webp|heic)$/i.test(input.attachmentName)) throw new ServiceError('Attach a photo (JPG, PNG, WEBP or HEIC).', 'attachment');
+    if (title.length > 120) throw new ServiceError('Keep the title under 120 characters.', 'title');
+    if (description.length > 2000) throw new ServiceError('Keep the description under 2,000 characters.', 'description');
     const student = findOrThrow(db.students, input.studentId, 'Student');
     const alloc = activeAllocationOf(db, student.id);
     const now = nowISO();

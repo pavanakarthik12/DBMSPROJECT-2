@@ -17,6 +17,7 @@ VJIT Hostel is a complete hostel-management platform for students, wardens, the 
 - Complaints: raise (category, priority, attachment), follow the 6-step workflow, confirm or reopen
 - Leave: apply, edit, answer clarification requests, cancel
 - Payments: per-fee status, outstanding, overdue, transaction history
+- **Meal plan:** skip any meal in the next 7 days up to 2 hours before it starts; approved leave skips meals automatically
 - Notices & notifications, Profile (personal, academic, guardian, hostel, food preference, documents), Help
 
 **Admin portal** (filtered by role)
@@ -25,7 +26,7 @@ VJIT Hostel is a complete hostel-management platform for students, wardens, the 
 - Allocations: allocate / transfer / vacate with a hostel → block → floor → room → bed cascade, movement history
 - Rooms (grid & table, live status), Hostels (hostels, blocks, floors), Staff
 - Complaints (assign, status workflow, create maintenance task), Leave (approve / reject / clarify)
-- Food & mess (menu editor, meal timings, feedback analytics), Maintenance, Payments (record payments, raise fees, reminders), Notices (draft / schedule / publish / archive)
+- Food & mess (**headcount forecast** — plates per meal for 7 days by food preference, food & money saved; menu editor, meal timings, feedback analytics), Maintenance, Payments (record payments, raise fees, reminders), Notices (draft / schedule / publish / archive)
 - Reports, Activity log, Settings (institution, gate timings, special dates, option lists, demo reset), Help, global search (`Ctrl K`)
 
 **Cross-data behaviour** — everything shares one data store. Allocating, transferring or vacating updates vacancy, room status, dashboards and the student's portal immediately; resolving a complaint, approving leave, publishing a notice or editing today's menu shows up for the student at once (and in other open tabs).

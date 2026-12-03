@@ -47,7 +47,10 @@ export function recordPayment(paymentId: string, input: { amount: number; method
     if (due <= 0) throw new ServiceError('This fee is already fully paid.');
     if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ServiceError('Enter an amount greater than zero.', 'amount');
     if (input.amount > due) throw new ServiceError(`Amount exceeds the outstanding ${formatINR(due)}.`, 'amount');
+    if (!Number.isInteger(input.amount)) throw new ServiceError('Enter the amount in whole rupees.', 'amount');
     const reference = required(input.reference, 'Reference number', 'reference');
+    const usedBy = db.payments.find((x) => x.transactions.some((t) => t.reference.toLowerCase() === reference.toLowerCase()));
+    if (usedBy && input.method !== 'Cash') throw new ServiceError(`Reference ${reference} is already recorded against ${usedBy.title}.`, 'reference');
     const date = input.date || todayKey();
     if (date > todayKey()) throw new ServiceError('Payment date cannot be in the future.', 'date');
     const actor = currentActor();

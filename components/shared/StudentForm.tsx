@@ -127,7 +127,7 @@ export function StudentForm({
         <SelectInput label="Year" disabled={locked} value={String(value.year)} onChange={(e) => onChange({ ...value, year: Number(e.target.value), semester: Number(e.target.value) * 2 - 1 })} options={[1, 2, 3, 4].map((y) => ({ value: String(y), label: `Year ${y}` }))} error={errorFor('year')} />
         <SelectInput label="Semester" disabled={locked} value={String(value.semester)} onChange={(e) => set('semester', Number(e.target.value))} options={[1, 2, 3, 4, 5, 6, 7, 8].map((s) => ({ value: String(s), label: `Semester ${s}` }))} />
         <SelectInput label="Section" disabled={locked} value={value.section} onChange={(e) => set('section', e.target.value)} options={['A', 'B', 'C', 'D'].map((s) => ({ value: s, label: s }))} />
-        <SelectInput label="Admission year" disabled={locked} value={String(value.admissionYear)} onChange={(e) => set('admissionYear', Number(e.target.value))} options={[2026, 2025, 2024, 2023].map((y) => ({ value: String(y), label: String(y) }))} />
+        <SelectInput label="Admission year" disabled={locked} value={String(value.admissionYear)} onChange={(e) => set('admissionYear', Number(e.target.value))} options={[0, 1, 2, 3, 4, 5].map((i) => new Date().getFullYear() - i).map((y) => ({ value: String(y), label: String(y) }))} />
       </div>
 
       <div className={section === 'guardian' ? 'grid gap-4 sm:grid-cols-2' : 'hidden'}>

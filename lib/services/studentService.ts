@@ -36,6 +36,7 @@ function validate(db: Database, input: StudentInput, editingId?: string) {
   required(input.guardian?.name, 'Guardian name', 'guardian.name');
   required(input.guardian?.phone, 'Guardian phone', 'guardian.phone');
   if (input.year < 1 || input.year > 4) throw new ServiceError('Year must be between 1 and 4.', 'year');
+  if (input.semester !== input.year * 2 - 1 && input.semester !== input.year * 2) throw new ServiceError(`Year ${input.year} is semester ${input.year * 2 - 1} or ${input.year * 2}.`, 'semester');
   if (!DEPARTMENTS.some((d) => d.code === input.deptCode)) throw new ServiceError('Choose a department.', 'deptCode');
   const thisYear = new Date().getFullYear();
   if (!Number.isInteger(input.admissionYear) || input.admissionYear < thisYear - 6 || input.admissionYear > thisYear) {
@@ -85,6 +86,12 @@ export function createStudent(input: StudentInput) {
 export function updateStudent(studentId: string, input: Partial<StudentInput>, opts: { self?: boolean } = {}) {
   return commit((db) => {
     const student = findOrThrow(db.students, studentId, 'Student');
+    if (opts.self) {
+      // Identity and academic details are maintained by the hostel office, whatever the form sends.
+      const PROTECTED = ['name', 'gender', 'dob', 'email', 'rollNumber', 'deptCode', 'department', 'course', 'year', 'semester', 'section', 'admissionYear'] as const;
+      input = { ...input };
+      for (const k of PROTECTED) delete (input as Record<string, unknown>)[k];
+    }
     const merged = { ...student, ...input, guardian: { ...student.guardian, ...(input.guardian ?? {}) }, emergencyContact: { ...student.emergencyContact, ...(input.emergencyContact ?? {}) } };
     validate(db, merged, studentId);
     if (merged.gender !== student.gender && activeAllocationOf(db, studentId)) {

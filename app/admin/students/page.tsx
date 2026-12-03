@@ -67,13 +67,22 @@ function StudentsList() {
 
   const exportCsv = () => {
     const header = ['Student ID', 'Name', 'Roll number', 'Department', 'Year', 'Phone', 'Email', 'Room', 'Bed', 'Status'];
-    const lines = rows.map(({ s, room: r, bed }) => [s.code, s.name, s.rollNumber, s.deptCode, s.year, s.phone, s.email, r?.number ?? '', bed?.label ?? '', s.status].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
-    const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv' });
+    // Spreadsheets treat cells starting with = + - @ as formulas (e.g. "+91 …" phone numbers), so those are forced to text.
+    const cell = (v: unknown) => {
+      const text = String(v);
+      const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const lines = rows.map(({ s, room: r, bed }) => [s.code, s.name, s.rollNumber, s.deptCode, s.year, s.phone, s.email, r?.number ?? '', bed?.label ?? '', s.status].map(cell).join(','));
+    // BOM so Excel opens the file as UTF-8
+    const blob = new Blob(['﻿' + [header.map(cell).join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'vjit-hostel-students.csv';
+    a.download = `vjit-hostel-students-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
   const submit = async (e: React.FormEvent) => {
